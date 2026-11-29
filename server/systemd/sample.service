@@ -1,0 +1,60 @@
+# systemd ユニットの書き方の見本(pico-os の Python サーバ用)。
+# そのまま使わず、コピーして名前と各値を書き換える。
+# 実物は server/chat/pico-chat-local.service と server/docs/pico-docs.service を参照。
+#
+# 置き方(例: my-server という名前にする場合):
+#   sudo cp sample.service /etc/systemd/system/my-server.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now my-server
+#   journalctl -u my-server -f
+#
+# 確かめ方(置く前に):  systemd-analyze verify ./sample.service
+#
+# 注意: systemd は値の後ろに # で注釈を書けない。注釈は行の頭に書く。
+# 「ここを直す」と書いた値だけ書き換えれば動く。
+
+[Unit]
+# 一覧に出る説明
+Description=pico-os sample server
+# 待つ相手。Wi-Fi 等を使わないなら network.target でよい
+After=network.target
+
+[Service]
+Type=simple
+# サーバ専用のユーザー(ログインさせない)で動かす。作り方は各 README の「1. ファイルを置く」
+# ここを直す
+User=sample-server
+Group=sample-server
+
+# 作業フォルダ。相対パスの読み書きはここが基準になる(ここを直す)
+WorkingDirectory=/var/lib/sample-server
+
+# 起動コマンド(ここを直す)。長いときは行末に \ を付けて改行する
+ExecStart=/usr/bin/python3 /opt/sample-server/server.py \
+    --host 127.0.0.1 --port 8080
+
+# 落ちたら5秒後に起こし直す(正常終了では起こさない)
+Restart=on-failure
+RestartSec=5
+
+# ---- 守り(サーバに要るものだけ許す。足りなければ後から緩める) ----
+# 後から権限を上げられないようにする
+NoNewPrivileges=true
+# 特権(80番以下のポート等)が要るなら CapabilityBoundingSet=CAP_NET_BIND_SERVICE と書く
+CapabilityBoundingSet=
+# / 以下を読み取り専用にする
+ProtectSystem=strict
+# 書いてよい場所だけ(ここを直す)
+ReadWritePaths=/var/lib/sample-server
+# /home を見えなくする
+ProtectHome=true
+# 専用の /tmp にする
+PrivateTmp=true
+# /dev の機器を見せない
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+# 起動時に自動で上がるように
+WantedBy=multi-user.target

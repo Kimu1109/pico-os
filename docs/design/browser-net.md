@@ -8,6 +8,14 @@
 
 **文書内の参照(画像)は`doc_path`基準で解決する**(`resolveRef()`)。`load(path)`が`doc_path`を覚え、`layoutBlocks()`(画像ヘッダを読んで**ブロックの高さ**を決める)と`bindImageSlot()`(**表示用のパス**)の**2箇所**で使う。片方だけ直すと「高さは合うが表示されない」類のずれ方をするので必ず両方を通すこと。キャッシュがサーバのパスをミラーしているため、この1つの規則でローカルもリモートも足りる(View側にネットワークの知識は不要)。
 
+**参照実装の `--check` は `parseBlocks()` をPythonへ写して数える**(`script/tools/reference_server.py` の `parse_blocks()`、2026-12-02)。
+以前は空行で区切っただけの概算で、箇条書き・表・コードブロックも1つの「段落」と見て「512Bの段落」を大量に指摘し(Hugo で作った `lua-api-doc` で65件)、
+`.pimg` 以外の画像も全部「表示されない」と言っていた。今は本当に切れるもの(読む範囲の 8,191B・128ブロック・511B を超える1行の要素・
+5列以上の表(`\|` は区切りにしない)・GIF 等)だけを指摘する。写しはリポジトリの全 .md と手で作った端の場合で、実物の `parseBlocks()` と
+ブロックの種類・並び・分けた長さ、見出し等の `formatBlockText()` の長さが一致することを確かめた(使い捨ての照合プログラム。常設は
+`reference_check_test`(core)の数の検査だけ)。**`parseBlocks()`・`formatBlockText()`・`pushSplitBlock()` の分け方を変えたら写しも直すこと。**
+BMP は `ImageCodec::CanScale()` が偽なので縮めない(画像プールのコメントが .bmp も縮めるように読めたので直した。縮むのは JPEG/PNG だけ)。
+
 ## 文書キャッシュ (`src/apps/browser/Doc_Cache.hpp`)
 サーバから取った文書をSDへ書き、次回以降はSDから読むための層(`docs/spec/PROTOCOL.md`)。
 **MarkdownViewは「SD上のファイルを開く」ことしか知らないままでよく、ネットワークとの境界がファイルシステムで切れる**のが狙い。

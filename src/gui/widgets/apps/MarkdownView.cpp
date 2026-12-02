@@ -26,8 +26,9 @@ MarkdownView::MarkdownView(int16_t x, int16_t y, int16_t w, int16_t h) {
         //onRAM=false: .pimgはSDから都度ストリーミングして描画する。
         //RAMに載せるとスプライトのピクセルバッファが画像サイズぶん必要になり、
         //MarkdownViewの占有量が「開いた文書次第」で青天井になってしまう。
-        //.bmp/.jpg/.pngだけはスプライトへ解いて持つが、1枚 kImageMaxBytes までに縮めるので
-        //占有量は kImagePoolSize x kImageMaxBytes で止まる(幅は bindImageSlot() で本文の幅に合わせる)
+        //.bmp/.jpg/.pngだけはスプライトへ解いて持つ。.jpg/.pngは1枚 kImageMaxBytes までに縮めるので
+        //占有量は kImagePoolSize x kImageMaxBytes で止まる(幅は bindImageSlot() で本文の幅に合わせる)。
+        //.bmpは縮められない(ImageCodec::CanScale())ので元の大きさのまま持つ(docs/spec/PROTOCOL.md「画像とその他のリソース」)
         imagePool[i] = new Image("", kPadding, 0, false);
         imagePool[i]->setParent(this);
         imagePool[i]->setVisible(false);

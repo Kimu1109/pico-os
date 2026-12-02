@@ -1,0 +1,105 @@
+{{- /*
+  ページの Markdown のソース(.RawContent)を、pico-os の Markdown ブラウザが読める形へ直して返す。
+  クライアントが解く記法は docs/spec/PROTOCOL.md「2. 文書の取得」。HTML は解かず、そのまま字として出る。
+*/ -}}
+{{- $page := . -}}
+{{- $c := replace .RawContent "\r\n" "\n" -}}
+{{- $c = replaceRE `(?m)^<!--more-->\n?` "" $c -}}
+{{- $codeClasses := site.Params.picoos.codeClasses | default slice -}}
+
+{{- /* <div>…</div>。codeClasses の class なら中身をコードブロックへ、他はタグだけ外す */ -}}
+{{- range findRE `(?s)<div[^>]*>.*?</div>` $c -}}
+  {{- $div := . -}}
+  {{- $cls := index (findRESubmatch `^<div[^>]*class="([^"]*)"` $div 1 | default (slice (slice "" ""))) 0 1 -}}
+  {{- $inner := replaceRE `(?s)^<div[^>]*>(.*)</div>$` "$1" $div -}}
+  {{- $inner = replaceRE `<br\s*/?>\s*` "\n" $inner -}}
+  {{- $inner = replaceRE `</?(span|div|b|i|em|strong|code)(\s[^>]*)?>` "" $inner -}}
+  {{- $inner = htmlUnescape $inner -}}
+  {{- $isCode := false -}}
+  {{- range split $cls " " }}{{ if in $codeClasses . }}{{ $isCode = true }}{{ end }}{{ end -}}
+  {{- $lines := slice -}}
+  {{- /* コードにするものは字下げを残す(複数行に書いた関数の形) */ -}}
+  {{- range split $inner "\n" -}}
+    {{- if trim . " \t" }}{{ $lines = $lines | append (cond $isCode (strings.TrimRight " \t" .) (trim . " \t")) }}{{ end -}}
+  {{- end -}}
+  {{- $new := delimit $lines "\n" -}}
+  {{- if $isCode }}{{ $new = print "```\n" $new "\n```" }}{{ end -}}
+  {{- $c = replace $c $div $new -}}
+{{- end -}}
+{{- $c = replaceRE `<br\s*/?>` "\n" $c -}}
+{{- $c = replaceRE `</?span(\s[^>]*)?>` "" $c -}}
+
+{{- /* コード(``` の塊と `…`)の中のリンクの形は書き換えないよう、いったん目印に置き換えて後で戻す */ -}}
+{{- $codes := slice -}}
+{{- range findRE "(?ms)^ {0,3}(```|~~~).*?^ {0,3}(```|~~~)[^\n]*$" $c -}}
+  {{- $c = replace $c . (printf "\x02%d\x03" (len $codes)) -}}
+  {{- $codes = $codes | append . -}}
+{{- end -}}
+{{- range findRE "`[^`\n]+`" $c -}}
+  {{- $c = replace $c . (printf "\x02%d\x03" (len $codes)) -}}
+  {{- $codes = $codes | append . -}}
+{{- end -}}
+
+{{- /* 同じページの中(#…)へのリンクは字だけ残す */ -}}
+{{- $c = replaceRE `([^!]|^)\[([^\]]*)\]\(#[^)\s]*\)` "$1$2" $c -}}
+
+{{- /* リンク・画像の行き先を直す。"](先)" と "](先 "題")" の形を丸ごと置き換える(前方一致で別のリンクを壊さないため) */ -}}
+{{- range uniq (findRESubmatch `\]\(([^)\s]+)(\)|\s)` $c) -}}
+  {{- $old := index . 1 -}}
+  {{- $end := index . 2 -}}
+  {{- $new := partial "picoos/link.html" (dict "page" $page "target" $old) -}}
+  {{- if ne $new $old -}}
+    {{- if eq $new "" -}}
+      {{- /* # だけで済まなかった(?付き等の)空のリンク。字だけ残す */ -}}
+      {{- $c = replaceRE (print `\[([^\]]*)\]\(` (replaceRE `([\\.+*?()|\[\]{}^$])` `\$1` $old) `\)`) "$1" $c -}}
+    {{- else -}}
+      {{- $c = replace $c (print "](" $old $end) (print "](" $new $end) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- range $i, $code := $codes }}{{ $c = replace $c (printf "\x02%d\x03" $i) $code }}{{ end -}}
+
+{{- /* 5列以上の表はクライアントが右を捨てるので、1行1項目の箇条書きへ直す(「- **1列目**: 見出し2: 値 / 見出し3: 値 …」) */ -}}
+{{- $maxCols := site.Params.picoos.maxTableCols | default 4 -}}
+{{- $lines := slice -}}
+{{- $tbl := slice -}}
+{{- $inFence := false -}}
+{{- range (split $c "\n") | append "" -}}
+  {{- $isRow := and (not $inFence) (hasPrefix (trim . " ") "|") -}}
+  {{- if $isRow -}}
+    {{- $tbl = $tbl | append . -}}
+  {{- else -}}
+    {{- if $tbl -}}
+      {{- $rows := slice -}}
+      {{- range $tbl -}}
+        {{- $cells := slice -}}
+        {{- range split (strings.Trim (trim (replace . `\|` "\x00") " ") "|") "|" }}{{ $cells = $cells | append (replace (trim . " ") "\x00" "|") }}{{ end -}}
+        {{- /* slice の slice は append が平らにしてしまうので、セルを \x01 でつないだ文字列で持つ */ -}}
+        {{- $rows = $rows | append (delimit $cells "\x01") -}}
+      {{- end -}}
+      {{- $head := split (index $rows 0) "\x01" -}}
+      {{- if and (gt (len $head) $maxCols) (ge (len $rows) 2) -}}
+        {{- range after 2 $rows -}}
+          {{- $row := split . "\x01" -}}
+          {{- $kv := slice -}}
+          {{- range $i, $v := after 1 $row -}}
+            {{- if $v -}}
+              {{- $h := "" -}}{{- if lt (add $i 1) (len $head) }}{{ $h = index $head (add $i 1) }}{{ end -}}
+              {{- $kv = $kv | append (cond (ne $h "") (print $h ": " $v) $v) -}}
+            {{- end -}}
+          {{- end -}}
+          {{- $line := print "- **" (index $row 0) "**" -}}
+          {{- with $kv }}{{ $line = print $line ": " (delimit . " / ") }}{{ end -}}
+          {{- $lines = $lines | append $line -}}
+        {{- end -}}
+      {{- else -}}
+        {{- range $tbl }}{{ $lines = $lines | append . }}{{ end -}}
+      {{- end -}}
+      {{- $tbl = slice -}}
+    {{- end -}}
+    {{- if or (hasPrefix (strings.TrimLeft " " .) "```") (hasPrefix (strings.TrimLeft " " .) "~~~") }}{{ $inFence = not $inFence }}{{ end -}}
+    {{- $lines = $lines | append . -}}
+  {{- end -}}
+{{- end -}}
+{{- $c = delimit $lines "\n" -}}
+{{- return trim $c "\n" -}}

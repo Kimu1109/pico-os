@@ -1,4 +1,6 @@
 <footer class="page-footer">
   <p><a href="{{ .Site.Home.RelPermalink }}">pico-os Lua API ドキュメント</a> — <a href="{{ .Site.Params.repo }}" target="_blank" rel="noopener">{{ .Site.Params.repo }}</a></p>
+  {{- /* テーマ部品 picoos-md が隣に作る .md(server/docs/hugo/README.md)。本体のアドレス欄へ入れれば読める */}}
+  {{ with .OutputFormats.Get "picoos" }}<p>pico-os の Markdown ブラウザで読む: <code>{{ .Permalink }}</code></p>{{ end }}
 </footer>
 <script src="{{ "js/site.js" | relURL }}"></script>

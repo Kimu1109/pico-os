@@ -1,10 +1,13 @@
 baseURL = "/"
 languageCode = "ja"
 title = "pico-os Lua API"
-theme = []
 enableRobotsTXT = true
 
-# プロジェクト直下の layouts/ をそのまま使う(外部テーマ不要・自己完結)。
+# 見た目はプロジェクト直下の layouts/ をそのまま使う(外部テーマ不要・自己完結)。
+# picoos-md は pico-os の Markdown ブラウザ向けの .md を一緒に作る部品(server/docs/hugo/README.md)。
+# 各ページの <ページ>/index.md(長いページは index-2.md … に分ける)が HTML の隣にできる
+themesDir = "../server/docs/hugo"
+theme = ["picoos-md"]
 disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
 
 [params]
@@ -29,9 +32,13 @@ disableKinds = ["taxonomy", "term", "RSS", "sitemap"]
     ordered = false
 
 [outputs]
-  home = ["HTML"]
-  section = ["HTML"]
-  page = ["HTML"]
+  home = ["HTML", "picoos"]
+  section = ["HTML", "picoos"]
+  page = ["HTML", "picoos"]
+
+[params.picoos]
+  # 関数の形の枠(<div class="sig">)はコードブロックにする
+  codeClasses = ["sig"]
 
 [caches]
   [caches.images]

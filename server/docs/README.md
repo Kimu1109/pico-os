@@ -7,11 +7,14 @@ pico-os の Markdown ブラウザ(`MarkdownScene`)が文書を読み・検索す
 
 - 通信の仕様はリポジトリ直下の [`docs/spec/PROTOCOL.md`](../../docs/spec/PROTOCOL.md)
 - 文書は `.md` をディレクトリに置くだけ。画像は `.pimg`(`script/tools/generate_pimg.py` で変換)
+- Hugo で書いたサイトは、テーマ部品 `hugo/picoos-md` を入れれば `.md` も一緒にでき、
+  `python3 server/docs/hugo/picoos_md.py --source <サイト> --dest /srv/pico-docs/<名前>` で置ける(`hugo/README.md`)
 
 | ファイル | 中身 |
 |---|---|
 | `pico-docs.service` | systemd のユニット(127.0.0.1:8090、`--base-path /docs`) |
 | `apache-pico-docs.conf` | Apache 2.4 の設定の例(`/docs/` の下と `/.well-known/pico-os` をサーバへ転送する) |
+| `hugo/` | Hugo のサイトから Markdown ブラウザ向けの `.md` を作って文書のフォルダへ置くテーマ部品と道具(`hugo/README.md`) |
 
 ```
 pico-os ──https──> Apache(443番、証明書) ──http──> reference_server.py(127.0.0.1:8090)

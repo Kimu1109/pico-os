@@ -1,0 +1,16 @@
+{{- /*
+  ページの .md の置き場所を返す。
+    dir  … サーバ絶対のディレクトリ(/lua-api/api/graphics/canvas)
+    rel  … サイトの頭からの相対(api/graphics/canvas。トップは "")
+    root … サイトの頭のサーバ絶対のディレクトリ(/lua-api。ホストの頭なら /)
+  picoos の出力が無いページは dict を返さない(nil)。
+*/ -}}
+{{- $r := dict -}}
+{{- with .OutputFormats.Get "picoos" -}}
+  {{- $dir := path.Dir .RelPermalink -}}
+  {{- $root := "/" -}}
+  {{- with site.Home.OutputFormats.Get "picoos" }}{{ $root = path.Dir .RelPermalink }}{{ end -}}
+  {{- $rel := strings.Trim (strings.TrimPrefix (strings.TrimSuffix "/" $root) $dir) "/" -}}
+  {{- $r = dict "dir" $dir "rel" $rel "root" $root -}}
+{{- end -}}
+{{- return $r -}}

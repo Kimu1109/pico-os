@@ -1,0 +1,39 @@
+# pico-os の Markdown ブラウザ向けの配布物(.md)を、Hugo のサイトのビルドで一緒に作るテーマ部品。
+# 使い方・決まりは ../README.md。
+#
+# サイトの hugo.toml で
+#   themesDir = "<このフォルダの親>"
+#   theme = ["picoos-md"]
+# とし、サイトの [outputs] の home / section / page へ "picoos" を足す
+# (Hugo はテーマの [outputs] をサイトへ混ぜないので、ここには書かない)。
+
+[outputFormats.picoos]
+  # text/markdown は Hugo に最初からある(拡張子 .md)
+  mediaType = "text/markdown"
+  baseName = "index"
+  # html/template の自動のエスケープを掛けない(Markdown のソースをそのまま書く)
+  isPlainText = true
+  # HTML の <link rel="alternate"> 等に並べない
+  notAlternative = true
+
+[params.picoos]
+  # 1文書の本文に使ってよいバイト数とブロック数(見出し・前後へのリンクの分を残す)。
+  # クライアントの上限は 8192 バイト・128 ブロック(docs/spec/PROTOCOL.md「制限値の一覧」)
+  maxBytes = 7000
+  maxBlocks = 110
+  # <div class="..."> のうち、中身をコードブロックにする class(関数の形を書いた枠等)。他の div・span はタグだけ外す
+  codeClasses = []
+  # 画像(.png .jpg .jpeg .gif)へのリンクを .pimg へ書き換える(変換は ../picoos_md.py が generate_pimg.py で行う)。
+  # 本体は .png .jpg .bmp も描けるが、1枚 24KB までに縮めて持つ。.pimg は SD から流して描くので大きな絵でも縮まない。
+  # GIF は描けないので、GIF を使うサイトは true にする
+  pimg = false
+  # /.well-known/pico-os(サーバ情報)を出す。サイトがホストの頭(baseURL のパスが /)にあるときだけ意味がある
+  discovery = false
+  # これより列の多い表は箇条書きへ直す(クライアントは5列目から捨てる)
+  maxTableCols = 4
+  # 分割したときの前後のリンクと、上の階層・トップへのリンクの文言
+  labelNext = "次へ"
+  labelPrev = "前へ"
+  labelUp = "上へ"
+  labelHome = "トップ"
+  labelChildren = "この中の文書"

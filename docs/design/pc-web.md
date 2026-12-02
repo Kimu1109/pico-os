@@ -94,6 +94,11 @@
   コードの色は`hugo.toml`で`noClasses = false`にしてクラスで出させ、CSSでOSのパレットに塗る。テーマの鍵`picoos-theme`も共通)。Webビルドの外枠(`shell.html`)に「Lua API リファレンス」へのリンクを置いた
   (手元の `pc/build-web` には `lua-api/` が無いのでリンク切れになる)。
   手元で見るなら `hugo server --source lua-api-doc`。
+- **Lua APIリファレンスを本体のMarkdownブラウザでも読める**(2026-12-02): テーマ部品 `server/docs/hugo/picoos-md` を入れ、
+  各ページの隣に `index.md`(長いページは `index-2.md` …)を作る。`/lua-api/index.md` を本体のアドレス欄へ入れれば読める。
+  Pagesは静的なので検索は無く、ホストの頭(`kimu1109.github.io`)は別のサイトなので `/.well-known/pico-os` も置けない。
+  ワークフローは `picoos_md.py --built _site/lua-api` で上限を調べる。HTMLの足元にそのページの `.md` のURLを出す。
+  作り方は `docs/design/browser-net.md`「Hugoのサイトから文書を作る」
 - **Lua APIリファレンスの構成**(2026-10-23): 読者は**Luaでアプリを書く人だけ**とし、C++の型名・内部の関数名・`/sys/*.cfg`
   の中身・実装の経緯は載せない(それはこの `docs/design/` に書く)。ガイドとAPIは機能ごとの小分け
   (`guide/{ui,graphics,data,app}/`・`api/{ui,graphics,game,data,media,system}/`)にし、サイドバーは小分けを `<details>` で畳んで

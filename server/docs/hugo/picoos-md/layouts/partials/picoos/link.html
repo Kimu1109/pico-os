@@ -1,0 +1,44 @@
+{{- /*
+  本文の中のリンク先 .target を、pico-os の Markdown ブラウザで辿れる形へ直して返す。"" はリンクを外す。
+    - スキーム付き(https: mailto: 等)はそのまま
+    - #だけ(同じページの中)は外す。クライアントは # を扱わない(付けると # ごとパスとして取りに行く)ので、他のリンクの # も落とす
+    - サイトのページを指すものは、そのページの .md への相対パス(../drawing/ → ../drawing/index.md)
+    - params.picoos.pimg が true なら、画像(.png .jpg .jpeg .gif)を .pimg へ(変換は ../picoos_md.py)
+    - サイトの中の静的なファイルは相対パスへ(/ 始まりのものも)。サイトの外はそのまま
+*/ -}}
+{{- $t := .target -}}
+{{- $out := $t -}}
+{{- if not (findRE `^[a-zA-Z][a-zA-Z0-9+.-]*:` $t 1) -}}
+  {{- $p := index (split $t "#") 0 -}}
+  {{- $q := "" -}}
+  {{- if in $p "?" }}{{ $q = print "?" (index (split $p "?") 1) }}{{ $p = index (split $p "?") 0 }}{{ end -}}
+  {{- $out = print $p $q -}}
+  {{- with partial "picoos/dirs.html" .page -}}
+    {{- $here := . -}}
+    {{- if ne $p "" -}}
+      {{- $abs := $p -}}
+      {{- if not (hasPrefix $p "/") }}{{ $abs = path.Join $here.dir $p }}{{ end -}}
+      {{- $rootSlash := print (strings.TrimSuffix "/" $here.root) "/" -}}
+      {{- if hasPrefix (print $abs "/") $rootSlash -}}
+        {{- $key := print "/" (strings.Trim (strings.TrimPrefix (strings.TrimSuffix "/" $here.root) $abs) "/") -}}
+        {{- $found := false -}}
+        {{- with site.GetPage $key -}}
+          {{- with .OutputFormats.Get "picoos" -}}
+            {{- $out = partial "picoos/relpath.html" (dict "from" $here.dir "to" (path.Dir .RelPermalink) "file" "index.md") -}}
+            {{- $found = true -}}
+          {{- end -}}
+        {{- end -}}
+        {{- if not $found -}}
+          {{- $file := $p -}}
+          {{- /* / 始まりはホストの頭から引かれるので、サイトの中なら相対へ直す */ -}}
+          {{- if hasPrefix $p "/" -}}
+            {{- $file = partial "picoos/relpath.html" (dict "from" $here.dir "to" (path.Dir $abs) "file" (path.Base $abs)) -}}
+          {{- end -}}
+          {{- if site.Params.picoos.pimg }}{{ $file = replaceRE `(?i)\.(png|jpe?g|gif)$` ".pimg" $file }}{{ end -}}
+          {{- $out = print $file $q -}}
+        {{- end -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- return $out -}}

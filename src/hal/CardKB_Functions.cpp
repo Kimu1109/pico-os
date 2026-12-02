@@ -2,6 +2,7 @@
 #include "system/Log_Functions.hpp"
 #include "hal/I2C_Bus.hpp"
 #include "hal/CardKB_Uart.hpp"
+#include "hal/CardKB_Keymap.hpp"
 #include "system/Config_Functions.hpp"
 #include "storage/SD_Path.hpp"
 #include "OS_Data.hpp"
@@ -21,6 +22,7 @@ namespace {
     unsigned long last_probe_ms = 0;
     unsigned long last_poll_ms  = 0;
     bool first_update = true;
+    uint8_t last_unknown = 0;   // 最後にログへ出した知らない符号
 
     CardKbFunctions::Mode mode = CardKbFunctions::Mode::I2C;
     SerialPIO* uart = nullptr;      // UARTモードのときだけ作る(PIOのステートマシンを1つ使うため)
@@ -85,25 +87,8 @@ namespace {
 }
 
 bool CardKbFunctions::Decode(uint8_t raw, KeyInputFunctions::Event& out){
-    using KeyInputFunctions::Key;
-    out = KeyInputFunctions::Event{};
-    if(raw >= 0x20 && raw <= 0x7E){
-        out.key = Key::Char;
-        out.cp  = raw;
-        return true;
-    }
-    switch(raw){
-        case 0x08: case 0x7F: out.key = Key::Backspace; return true;
-        case 0x09:            out.key = Key::Tab;       return true;
-        case 0x0A: case 0x0D: out.key = Key::Enter;     return true;
-        case 0x1B:            out.key = Key::Escape;    return true;
-        //初代CardKBのカーソルキー(CardKB2のI2Cモードでは出ない)
-        case 0xB4: out.key = Key::Left;  return true;
-        case 0xB5: out.key = Key::Up;    return true;
-        case 0xB6: out.key = Key::Down;  return true;
-        case 0xB7: out.key = Key::Right; return true;
-        default: return false;  //0(押していない)・読み出しのゴミ(0x01等)
-    }
+    //UARTモードと同じ表を通す(組み合わせの意味を1か所で決める。hal/CardKB_Keymap.hpp)
+    return CardKbKeymap::DecodeI2c(raw, out);
 }
 
 void CardKbFunctions::Setup(){
@@ -159,7 +144,14 @@ void CardKbFunctions::UpdateAt(unsigned long now){
         if(raw == 0) return;    //押されていない。これ以上読んでも同じ
 
         KeyInputFunctions::Event ev;
-        if(Decode(raw, ev)) KeyInputFunctions::Push(ev);
+        if(Decode(raw, ev)){
+            KeyInputFunctions::Push(ev);
+        }else if(raw >= 0x80 && raw != last_unknown){
+            //本体がFnの段で何を送るかは実物で確かめきれていないので、知らない符号は1回だけ残す
+            //(同じ値の繰り返しは出さない。0x01等の読み出しのゴミは毎回来うるので出さない)
+            last_unknown = raw;
+            LOG_SYS_MSG("CardKB2: 割り当ての無い符号 0x%02X", raw);
+        }
     }
 }
 

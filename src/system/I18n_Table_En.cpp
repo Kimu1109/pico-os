@@ -702,6 +702,7 @@ const I18nFunctions::Entry I18nFunctions::kTableEn[] = {
     { 0x74812a4fu, "%d-%02d" }, // %d年%d月
     { 0x74b43ab6u, "Send failed: %s" }, // 送れませんでした: %s
     { 0x74f61dd2u, "Missing '>' after '/'" }, // '/' の後ろに '>' がありません
+    { 0x74f62231u, "Go to (URL or path):" }, // 移動先(URL・パス):
     { 0x75058d90u, "Cannot fetch: " }, // 取得できません: 
     { 0x750a5d83u, "Could not open this file" }, // このファイルを開けませんでした
     { 0x753617ddu, "Cannot start sign-in: %s" }, // サインインを始められません: %s

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include "system/KeyInput_Functions.hpp"
+#include "hal/CardKB_Keymap.hpp"
 
 // CardKB2のUARTモード(Fn+Sym+2)で届くバイト列を打鍵へ直す係。描画にもシリアルにも依存しない
 // (受け取ったバイトを Feed() へ渡すのは CardKbFunctions)。
@@ -17,10 +18,9 @@
 //      また、押している間に別のキーを打ったら1回押しに数えない=Shiftのように使える)
 //   - 押しっぱなしの繰り返し(I2Cモードの本体と同じ 300ms後から50msごと)
 //
-// ---- Fn との組み合わせ(pico-os独自。I2Cモードには無い) ----
-//   Fn+D/Z/X/C = ↑←↓→(CardKB2の印字どおり)  Fn+1 = Esc  Fn+Del = Delete  Fn+Space = Tab
-//   Fn+それ以外の英字 = Ctrl+英字(Ctrl+S保存・Ctrl+V貼り付け等)。Ctrl+D/Z/X/C は矢印に取られて打てない
-//   Aa(Shift)が効いている間は矢印にもShiftが付く(テキストエディタの範囲選択)
+// ---- 組み合わせ ----
+// キー番号と修飾キーの状態から打鍵を決めるのは CardKbKeymap(hal/CardKB_Keymap.hpp)。I2Cモードと同じ表を通るので、
+// Fn+Space=半角/全角・Fn+D/Z/X/C=矢印・Fn+英字=Ctrl+英字 等は両方のモードで同じ。
 //
 // 区切りは先頭のAAと長さ・状態・チェックサムで確かめ、合わなければ1バイトずらして探し直す
 // (途中から受け取り始めた・ノイズが乗った場合)。
@@ -30,14 +30,14 @@ namespace CardKbUart {
     constexpr uint8_t       kLength        = 0x03;
     constexpr uint8_t       kStatePressed  = 0x01;
     constexpr uint8_t       kStateReleased = 0x02;
-    constexpr int           kNumKeys       = 43;
+    constexpr int           kNumKeys       = CardKbKeymap::kNumKeys;
 
-    constexpr int kKeyDelete = 21;
-    constexpr int kKeyAa     = 22;
-    constexpr int kKeyEnter  = 32;
-    constexpr int kKeyFn     = 33;
-    constexpr int kKeySym    = 34;
-    constexpr int kKeySpace  = 42;
+    constexpr int kKeyDelete = CardKbKeymap::kKeyDelete;
+    constexpr int kKeyAa     = CardKbKeymap::kKeyAa;
+    constexpr int kKeyEnter  = CardKbKeymap::kKeyEnter;
+    constexpr int kKeyFn     = CardKbKeymap::kKeyFn;
+    constexpr int kKeySym    = CardKbKeymap::kKeySym;
+    constexpr int kKeySpace  = CardKbKeymap::kKeySpace;
 
     constexpr unsigned long kRepeatDelayMs  = 300;
     constexpr unsigned long kRepeatPeriodMs = 50;
@@ -62,6 +62,4 @@ namespace CardKbUart {
     uint32_t FramesReceived();
     uint32_t BytesDropped();
 
-    // キー番号と修飾キーの状態 → 打鍵(テスト用に外へ出してある)。打鍵にならなければfalse
-    bool KeyToEvent(int key, bool fn, bool sym, bool caps, KeyInputFunctions::Event& out);
 }

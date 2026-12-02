@@ -262,6 +262,7 @@ host_test(todo_test GROUP apps)
 host_test(mail_proto_test GROUP apps)
 host_test(transcribe_test GROUP apps)
 host_test(reader_test GROUP apps)
+host_test(browser_address_test GROUP apps)
 host_test(mail_scene_test GROUP apps)
 
 # --- media: ゲームボーイ・音・マイク・曲・動画 ---

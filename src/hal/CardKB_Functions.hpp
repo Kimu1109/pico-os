@@ -17,15 +17,17 @@
 // ---- プロトコル(M5Unit-KEYBOARDのUnitCardKB2より。I2Cモードの出荷時既定。Fn+Sym+1で切り替え、RSTで反映) ----
 // - アドレス 0x5F(初代CardKBと同じ)。1バイト読むと、押されたキーのASCIIが1回だけ返る(押していなければ0)
 // - 押した瞬間に返り、押し続けると300ms後から50msごとに繰り返す(リピートは本体側)
-// - Shift(Aaキー)・Sym・Fnの結果は ASCII に反映済みで届く
-// - **I2Cモードでは Fn+D/Z/X/C のカーソルキーは出ない**(本体の仕様)。初代CardKBが出す 0xB4〜0xB7 は
-//   一応カーソルキーとして読むが、CardKB2では来ない
+// - Shift(Aaキー)・Sym・Fnの結果は ASCII に反映済みで届く。0x80以上はFnの段の符号
+// - 1バイト → 打鍵は CardKbKeymap::DecodeI2c()。**UARTモードと同じ組み合わせの表**を通すので、
+//   本体がFnの段の符号を送れば Fn+Space=半角/全角・Fn+D/Z/X/C=矢印・Fn+英字=Ctrl+英字 はUARTと同じに効く
+//   (M5のライブラリは「I2CではFn+D/Z/X/Cの矢印は出ない」とし、0x7Fより上を捨てている。実物では未確認。
+//    知らない0x80以上の符号はログへ1回出す)
 // - UARTモード(Fn+Sym+2)に切り替わっていると何も返らない(接続されていない扱いになる)
 //
 // ---- UARTモード(/sys/cardkb.cfg に "mode = uart" と書いたときだけ) ----
 // CardKB2をFn+Sym+2でUARTモードにし、CardKB2のTX(Groveの白)を GP7(CARDKB_UART_RX)へ。
 // 115200bpsをSerialPIOで受け、押した/離したのフレームを CardKbUart(hal/CardKB_Uart.hpp)が打鍵へ直す。
-// I2Cモードと違い Fn+D/Z/X/C の矢印・Fn+1のEsc・Fn+英字のCtrlが使える。このときI2Cの呼びかけはしない
+// 押した/離したしか来ないので、修飾キーはPico側(CardKbUart)が持つ。組み合わせの表はI2Cと共通(CardKbKeymap)。このときI2Cの呼びかけはしない
 // (同じバスのWiiクラシックは自分でI2Cを始める)。設定は起動時に読むだけ(変えたら再起動)。
 //
 // ---- 接続の検出 ----
@@ -64,6 +66,6 @@ namespace CardKbFunctions {
     // trueの間はCardKB2の打鍵を文字として配らない(ゲームのボタンとして HeldKeys() で読む画面向け)。UARTのときだけ効く
     void SetGameMode(bool on);
 
-    // 1バイト → 打鍵。打鍵として扱えない値(0=押していない、範囲外)はfalse
+    // 1バイト → 打鍵(CardKbKeymap::DecodeI2c())。打鍵として扱えない値(0=押していない、範囲外)はfalse
     bool Decode(uint8_t raw, KeyInputFunctions::Event& out);
 }

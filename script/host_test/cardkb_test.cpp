@@ -3,11 +3,13 @@
 // I2Cの先のキーボードは stubs/Wire.h(= pc/compat/Wire.h)の PicoPcWire で表し、時刻は UpdateAt() へ直接渡す。
 // 確かめること:
 //   - 変換(ASCII・制御キー・初代CardKBのカーソル・0やゴミは捨てる)
+//   - Fnの段の符号(0x80以上)がUARTモードと同じ組み合わせの表(CardKbKeymap)を通ること
 //   - 何もつながっていなくても静かで、打鍵も来ない / 呼びかけは kProbeIntervalMs ごと
 //   - 後から刺すと検出され、押したキーが列へ積まれる
 //   - 押していない(0)は積まない / 1回の更新で読む量に上限がある
 //   - 抜くと kMissLimit 回の失敗で外れ、また刺せば戻る
 #include "hal/CardKB_Functions.hpp"
+#include "hal/CardKB_Keymap.hpp"
 #include "system/KeyInput_Functions.hpp"
 #include "system/Log_Functions.hpp"
 
@@ -51,6 +53,40 @@ int main(){
           Decode(0xB6, ev) && ev.key == Key::Down && Decode(0xB7, ev) && ev.key == Key::Right, "decode: 初代CardKBのカーソル");
     check(!Decode(0x00, ev), "decode: 0(押していない)は捨てる");
     check(!Decode(0x01, ev) && !Decode(0x1C, ev) && !Decode(0x80, ev) && !Decode(0xFF, ev), "decode: ゴミは捨てる");
+
+    // ---- Fnの段の符号はUARTモードと同じ表で意味が決まる ----
+    check(Decode(161, ev) && ev.key == Key::Zenhan, "decode: Fn+Space(161)=半角/全角");
+    check(Decode(137, ev) && ev.key == Key::Char && ev.cp == 'q' && ev.ctrl(), "decode: Fn+Q(137)=Ctrl+q");
+    check(!Decode(128, ev), "decode: Fn+2(128)は割り当てなし");
+    {
+        //Fnの段にある全部の符号で、I2Cの1バイトとUARTのキー番号+Fnが同じ打鍵になる
+        bool same = true;
+        int codes = 0;
+        for(int raw = 0x80; raw <= 0xFF; raw++){
+            const int key = CardKbKeymap::KeyFromFnCode((uint8_t)raw);
+            if(key < 0) continue;
+            codes++;
+            KeyInputFunctions::Event a, b;
+            const bool ra = Decode((uint8_t)raw, a);
+            const bool rb = CardKbKeymap::KeyToEvent(key, true, false, false, b);
+            if(ra != rb || (ra && (a.key != b.key || a.cp != b.cp || a.mods != b.mods))) same = false;
+        }
+        check(same && codes >= 30, "decode: I2CのFnの段とUARTのFnの組み合わせが一致する");
+    }
+    {
+        //文字の段も同じ: I2Cで届くASCII(本体が反映済み)と、UARTのキー番号+Aa/Symが同じ文字
+        bool same = true;
+        for(int key = 0; key < CardKbKeymap::kNumKeys; key++){
+            for(int layer = 0; layer < 3; layer++){
+                KeyInputFunctions::Event u;
+                if(!CardKbKeymap::KeyToEvent(key, false, layer == 2, layer == 1, u)) continue;
+                if(u.key != Key::Char) continue;
+                KeyInputFunctions::Event i;
+                if(!Decode((uint8_t)u.cp, i) || i.key != Key::Char || i.cp != u.cp) same = false;
+            }
+        }
+        check(same, "decode: 文字はI2CとUARTで同じ");
+    }
 
     // ---- 未接続 ----
     Setup();

@@ -4,7 +4,7 @@
 // 確かめること:
 //   - フレーム: 押した/離した・チェックサム違い・途中から/ゴミ混じりでも次のAAで読み直す・1バイトずつ届いても同じ
 //   - 文字: 通常/Aa(押している間・1回押し=次の英字だけ・2回押し=固定と解除)/Sym(押している間・1回押しで切り替え)
-//   - Fn: 矢印・Esc・Delete・Tab・Ctrl+英字・割り当てのないキー / Shift付きの矢印
+//   - Fn: 矢印・Esc・Delete・半角/全角・Tab・Ctrl+英字・割り当てのないキー / Shift付きの矢印 / Fn+Sym+数字は打鍵にしない
 //   - 押しっぱなしの繰り返し(300ms後から50msごと、修飾キーは繰り返さない、長すぎれば止める)
 //   - cardkb.cfg の mode = uart で SerialPIO から読み、I2Cの呼びかけはしない / 無ければI2C / 読めない値
 #include "hal/CardKB_Functions.hpp"
@@ -70,7 +70,8 @@ static std::string Drain(){
             case Key::Tab: n = "Tab"; break;          case Key::Escape: n = "Esc"; break;
             case Key::Delete: n = "Del"; break;       case Key::Left: n = "Left"; break;
             case Key::Right: n = "Right"; break;      case Key::Up: n = "Up"; break;
-            case Key::Down: n = "Down"; break;        default: break;
+            case Key::Down: n = "Down"; break;        case Key::Zenhan: n = "Zenhan"; break;
+            default: break;
         }
         s += "{"; if(ev.shift()) s += "S-"; s += n; s += "}";
     }
@@ -153,7 +154,7 @@ int main(){
     // ================= Fn =================
     Press(KFN);
     Tap(KD); Tap(KZ); Tap(KX); Tap(KC); Tap(K1); Tap(KDEL); Tap(KSPACE); Tap(KENTER);
-    check(Drain() == "{Up}{Left}{Down}{Right}{Esc}{Del}{Tab}{Enter}", "Fn: 矢印・Esc・Delete・Tab・Enter");
+    check(Drain() == "{Up}{Left}{Down}{Right}{Esc}{Del}{Zenhan}{Tab}", "Fn: 矢印・Esc・Delete・半角/全角(Space)・Tab(Enter)");
     Tap(KS); Tap(KV); Tap(KA); Tap(K2);
     check(Drain() == "{^s}{^v}{^a}", "Fn: 英字はCtrl+英字(小文字)、数字は割り当てなし");
     Release(KFN);
@@ -161,6 +162,18 @@ int main(){
     check(Drain() == "d", "Fn: 離せば元の文字");
     Press(KAA); Press(KFN); Tap(KZ); Release(KFN); Release(KAA);
     check(Drain() == "{S-Left}", "Fn: Aaを押していれば矢印にShift");
+    Advance(300);
+    Press(KAA); Press(KFN); Tap(KSPACE); Release(KFN); Release(KAA);
+    check(Drain() == "{Zenhan}", "Fn: 半角/全角にはShiftを付けない");
+    Advance(300);
+
+    //Fn+Sym+1/2 は本体のモード切り替え: 打鍵にせず、Symの切り替えにも数えない
+    Press(KFN); Press(KSYM); Tap(K1); Release(KSYM); Release(KFN); Advance(300);
+    check(Drain() == "", "Fn+Sym+1: 本体のモード切り替えは打鍵にしない");
+    Tap(K2);
+    check(Drain() == "2", "Fn+Sym+1: Symは切り替わっていない");
+    Tap(KSYM); Press(KFN); Tap(KD); Release(KFN); Tap(K2); Tap(KSYM);
+    check(Drain() == "{Up}@", "Fn: Symを切り替えた後でもFnの組み合わせは効く");
     Advance(300);
 
     // ================= 繰り返し =================

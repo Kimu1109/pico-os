@@ -401,6 +401,7 @@
     <symbol id="i-calculator" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -14"/><path d="M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1l0 -1"/><path d="M8 14l0 .01"/><path d="M12 14l0 .01"/><path d="M16 14l0 .01"/><path d="M8 17l0 .01"/><path d="M12 17l0 .01"/><path d="M16 17l0 .01"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4"/><path d="M13.5 6.5l4 4"/></symbol>
+    <symbol id="i-article" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z"/><path d="M7 8h10"/><path d="M7 12h10"/><path d="M7 16h10"/></symbol>
     <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 19a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6a9 9 0 0 1 9 0a9 9 0 0 1 9 0"/><path d="M3 6l0 13"/><path d="M12 6l0 13"/><path d="M21 6l0 13"/></symbol>
     <symbol id="i-device-gamepad" viewBox="0 0 24 24"><path d="M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8"/><path d="M6 12h4m-2 -2v4"/><path d="M15 11l0 .01"/><path d="M18 13l0 .01"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M9 17v-13h10v13"/><path d="M9 8h10"/></symbol>
@@ -440,6 +441,7 @@
       <a class="opt" href="#apps">APPS</a>
       <a class="opt" href="#lua">LUA</a>
       <a class="opt" href="https://kimu1109.github.io/pico-os-apps/">STORE</a>
+      <a class="opt" href="https://kimu1109.github.io/pico-os-blog/">BLOG</a>
       <a class="opt" href="download/">DOWNLOAD</a>
       <a class="on" href="playground/">PLAY</a>
       <button class="theme-btn lang-btn" id="langBtn" type="button">EN</button>
@@ -465,6 +467,7 @@
           <a class="btn" href="download/">DOWNLOAD</a>
           <a class="btn" href="lua-api/">LUA API</a>
           <a class="btn" href="https://kimu1109.github.io/pico-os-apps/">APP STORE</a>
+          <a class="btn" href="https://kimu1109.github.io/pico-os-blog/">BLOG</a>
           <a class="btn" href="https://github.com/Kimu1109/pico-os">GITHUB</a>
         </div>
       </div>
@@ -697,6 +700,11 @@ pico.<span class="fn">on</span>(back, <span class="st">"press_start"</span>, <sp
           <span class="d" data-i18n="start.store">Luaアプリを探してダウンロード。SDカードの直下に置けば、次の起動で入ります。</span>
           <span class="go">GET &gt;</span>
         </a>
+        <a class="start" href="https://kimu1109.github.io/pico-os-blog/">
+          <span class="t"><svg class="i"><use href="#i-article"/></svg>BLOG</span>
+          <span class="d" data-i18n="start.blog">利用者が書いた記事を読む・書く。実機のMarkdownブラウザでも読めます。</span>
+          <span class="go">READ &gt;</span>
+        </a>
         <a class="start" href="https://github.com/Kimu1109/pico-os">
           <span class="t"><svg class="i"><use href="#i-box"/></svg>GITHUB</span>
           <span class="d" data-i18n="start.gh">ソースコードと設計記録。</span>
@@ -809,6 +817,7 @@ pico.<span class="fn">on</span>(back, <span class="st">"press_start"</span>, <sp
     "start.dl": "Download the firmware (<code>.uf2</code> / <code>.pfw</code>) and flash it to your board.",
     "start.lua": "How to build Lua apps, and the full <code>pico.*</code> reference.",
     "start.store": "Find and download Lua apps. Drop one in the root of the SD card and it installs on the next boot.",
+    "start.blog": "Read and write articles by pico-os users. They open in the on-device Markdown browser too.",
     "start.gh": "Source code and design notes.",
     "foot.icons": 'Icons: <a href="https://tabler.io/icons">Tabler Icons</a> (MIT)',
     "foot.dict": 'Dictionary: <a href="https://www.edrdg.org/edrdg/licence.html">JMdict/EDICT</a> (EDRDG, CC BY-SA 4.0), ' +

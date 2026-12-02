@@ -5,6 +5,8 @@
 #include "system/Config_Functions.hpp"
 #include "system/Log_Functions.hpp"
 #include "gui/widgets/dialogs/InputDialog.hpp"
+#include "apps/browser/Address_Input.hpp"
+#include "gui/widgets/RectShape.hpp"
 #include "storage/SD_IO.hpp"
 #include "storage/SD_Path.hpp"
 #include "apps/browser/Doc_Cache.hpp"
@@ -107,17 +109,27 @@ void MarkdownScene::onEnter(){
     this->view = new MarkdownView(0, view_y, content.w, view_h);
     this->view->setBodyFontSize(FontFn::Text); //本文は文字の大きさの設定に従う
     this->view->setOnLinkTap([this](FixedString<PICO_PATH_LEN> ref){
-        this->onLinkTap(ref);
+        this->onLinkTap(ref.c_str());
     });
     WidgetFunctions::Add(this->view);
 
     // ---- フッタ ----
+    //URL欄と同じく、タップすると場所を打って移動できる。当たりはラベル(字の幅しかない)ではなく
+    //フッタの帯いっぱいの枠に持たせ、ラベルは当たりを素通りさせる
+    const int footer_y = content.y + content.h - FOOTER_H;
+    auto* address_box = new RectShape(2, footer_y, content.w - 4, FOOTER_H - 1);
+    address_box->setFilled(false);
+    address_box->setColor(PICO_LIGHTGREY);
+    address_box->setOnPressEnd([this](){ this->openAddressInput(); });
+    WidgetFunctions::Add(address_box);
+
     //幅いっぱいに1行だけ出す。折り返させたうえで高さを1行に絞ることで、
     //長い場所は右側が表示されなくなる(ブラウザのURL欄と同じ見え方)
     this->status_label = new Label<PICO_PATH_LEN>(MARGIN, content.y + content.h - FOOTER_H, "");
     this->status_label->setFontSize(FontFn::Small);
     this->status_label->setMaxWidth(content.w - MARGIN * 2);
     this->status_label->setMaxHeight(Label<PICO_PATH_LEN>::GetLineHeight(FontFn::Small));
+    this->status_label->setHitTransparent(true);
     WidgetFunctions::Add(this->status_label);
 
     //Pop()で戻ってきた場合もここを通るので、履歴の現在位置を開き直す
@@ -156,6 +168,7 @@ void MarkdownScene::onUpdate(){
         const Pending todo = pending;
         pending = Pending::None;
         if(todo == Pending::SearchInput) this->openSearchInput();
+        else if(todo == Pending::AddressGo) this->goToAddress();
         else this->startSearch(0);
     }
 
@@ -549,6 +562,7 @@ bool MarkdownScene::onKey(const KeyInputFunctions::Event& ev){
         const uint32_t c = (ev.cp >= 'A' && ev.cp <= 'Z') ? ev.cp + ('a' - 'A') : ev.cp;
         if(c == 'r'){ this->reloadCurrent(); return true; }
         if(c == 'f'){ this->openSearchInput(); return true; }
+        if(c == 'l'){ this->openAddressInput(); return true; }
         return false;
     }
     if(ev.alt() && !ev.ctrl()){
@@ -749,14 +763,52 @@ void MarkdownScene::closeSearchDialog(){
 
 // ---------- リンク ----------
 
-void MarkdownScene::onLinkTap(const FixedString<PICO_PATH_LEN>& ref){
+// ---------- 場所の入力 ----------
+
+void MarkdownScene::openAddressInput(){
+    if(!view) return;
+    auto* input = new InputDialog(TR("移動先(URL・パス):"), true);
+    WidgetFunctions::AddDialog(input);
+    //今の場所から直せるようにしておく
+    if(history_pos >= 0) input->setInput(history[history_pos].location.c_str());
+    input->setVisible(true);
+    input->setOnClosed([this, input](bool is_submit){
+        if(is_submit && this->address_input.assign(input->getInput().c_str())){
+            //ダイアログはこの後破棄されるので、文字列だけ控えて次のフレームで開く
+            this->pending = Pending::AddressGo;
+        }
+        WidgetFunctions::DestroyLater(input);
+    });
+}
+
+void MarkdownScene::goToAddress(){
+    FixedString<PICO_STR_LL> ref;
+    if(!BrowserAddress::ToLinkRef(address_input.c_str(), ref)){
+        if(!address_input.empty()) this->showStatus(TR("場所が長すぎます"), PICO_RED);
+        return;
+    }
+    //今いる場所と同じなら取り直す(URL欄でEnterを押し直したときと同じ)
+    if(history_pos >= 0 && history[history_pos].location == ref){
+        this->reloadCurrent();
+        return;
+    }
+    //取得中なら取りやめて新しい場所へ(goBack()等と同じ。積みかけの履歴は onLinkTap() の前に戻す)
+    if(phase != Phase::Idle){
+        fetch.cancel();
+        phase = Phase::Idle;
+        this->abortNavigation();
+    }
+    this->onLinkTap(ref.c_str());
+}
+
+void MarkdownScene::onLinkTap(const char* ref){
     FixedString<PICO_STR_LL> next;
 
     Url base;
     if(currentAsUrl(base)){
         //リモートからの参照。絶対URLでも相対でもUrlTools側が面倒を見る
         Url target;
-        if(!UrlTools::Resolve(target, base, ref.c_str())){
+        if(!UrlTools::Resolve(target, base, ref)){
             this->showStatus(TR("リンクを解決できません"), PICO_RED);
             return;
         }
@@ -767,16 +819,17 @@ void MarkdownScene::onLinkTap(const FixedString<PICO_PATH_LEN>& ref){
     }else{
         //ローカルからの参照。絶対URLならそのままリモートへ移る
         Url absolute;
-        if(UrlTools::Parse(absolute, ref.c_str())){
-            if(!next.assign(ref.c_str())){
+        if(UrlTools::Parse(absolute, ref)){
+            if(!next.assign(ref)){
                 this->showStatus(TR("URLが長すぎます"), PICO_RED);
                 return;
             }
         }else{
-            const char* here = history[history_pos].location.c_str();
+            //何も開けていない(最初の文書の取得中に場所を打ち直した)ならSDのルートから
+            const char* here = history_pos >= 0 ? history[history_pos].location.c_str() : "/";
 
             FixedString<PICO_PATH_LEN> resolved;
-            if(!PICO_IO::resolve(resolved, here, ref.c_str())){
+            if(!PICO_IO::resolve(resolved, here, ref)){
                 this->showStatus(TR("パスを解決できません"), PICO_RED);
                 return;
             }

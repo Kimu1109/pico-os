@@ -32,6 +32,9 @@
 //              MarkdownView          ← 本文(ここだけスクロールする)
 //   --------------------------------
 //   http://host/docs/intro.md        ← フッタ(現在地。取得中やエラーはここへ出す)
+//
+// フッタをタップする(またはCtrl+L)と場所を打って移動できる。打った文字列は今の文書の
+// リンクと同じ扱いで解決する(http:// を省いたホスト名は補う。apps/browser/Address_Input.hpp)。
 class MarkdownScene : public Scene {
     private:
         MarkdownView* view = nullptr;
@@ -129,8 +132,14 @@ class MarkdownScene : public Scene {
             None,
             SearchInput, // 検索語の入力を開く
             SearchStart, // 入力された語で検索を始める
+            AddressGo,   // 打たれた場所へ移動する
         };
         Pending pending = Pending::None;
+
+        // 場所の入力(フッタのタップ / Ctrl+L)。打たれた文字列は次のフレームで address_input から開く
+        FixedString<PICO_STR_LL> address_input;
+        void openAddressInput();
+        void goToAddress();
 
         // 検索語を尋ねる(InputDialogを使い回す)
         void openSearchInput();
@@ -199,7 +208,7 @@ class MarkdownScene : public Scene {
 
         void goBack();
         void goForward();
-        void onLinkTap(const FixedString<PICO_PATH_LEN>& ref);
+        void onLinkTap(const char* ref);
 
     public:
         // 開始する場所。nullptr/空なら network.cfg の browser-home、
@@ -211,6 +220,6 @@ class MarkdownScene : public Scene {
         void onEnter() override;
         void onExit() override;
         void onUpdate() override;
-        // PageUp/PageDown/Home/End=本文のスクロール、Alt+←→/Backspace=戻る/進む、Ctrl+R=更新、Ctrl+F=検索
+        // PageUp/PageDown/Home/End=本文のスクロール、Alt+←→/Backspace=戻る/進む、Ctrl+R=更新、Ctrl+F=検索、Ctrl+L=場所の入力
         bool onKey(const KeyInputFunctions::Event& ev) override;
 };

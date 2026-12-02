@@ -215,7 +215,7 @@ SUMMARY.md #10の追加項目。それまではダイアログが開いてもフ
   **今の画面の`onKey()`より先にキー盤へ配る**(`KeyboardPanel::wantsKeyFirst()`、`KeyInput_Dispatch.cpp`)。
   テキストエディタの↑↓・SSHの「文字を全部取る」に負けないため。扱わない打鍵(Ctrl+S等)は画面へ回る。
   そのため`onPhysicalKey()`は**扱わないときに状態を一切変えずfalseを返す**決まり(同じ打鍵で2回呼ばれることがある)。
-- **日本語⇔英字の切り替え**: 半角/全角(`key 0 zenhan`。`Key::Zenhan`)・Ctrl+Space・**Tabを400ms以内に2回**(CardKB2向け)。
+- **日本語⇔英字の切り替え**: 半角/全角(`key 0 zenhan`。`Key::Zenhan`。CardKB2はFn+Space)・Ctrl+Space・**Tabを400ms以内に2回**。
   `KeyInputFunctions::CheckImeToggle()`(時刻を引数に取るのでホストテストできる)が見張り、`KeyboardFunctions::ToggleJapanese()`が
   `SwitchPanel()`で入れ替える(変換中の部分は確定して引き継ぐ)。**Tabの1回目は普通に配られる**(SSHなら補完のTabが1回飛ぶ。
   日本語の読みの途中ならキー盤が握りつぶす)。2回目はキー盤が開いていれば切り替えに使って捨てる。開いていなければ普通に配る。
@@ -260,8 +260,10 @@ I2CモードではFn+D/Z/X/Cの矢印が出ないので、UARTモード(本体�
 - **修飾キー**: 本体のファームウェア(iot_button)と同じ判定(200ms以内の2回目=2回押し、400ms超え=長押し)で、Aa=押している間/1回押しで次の英字1文字/2回押しで固定、
   Sym=押している間/1回押しで切り替え、Fn=押している間。本体と違うところ: ①1回押しは**離した瞬間に効かせる**(本体は200ms待つので続けて打った文字に間に合わない)、
   ②押している間・離した直後に別のキーを打ったらその回を数えない(Aaを押しながら打って離しても1回押しにならない、Aa・英字・Aaを素早く打っても固定にならない)。
-- **Fnの組み合わせ(pico-os独自)**: Fn+D/Z/X/C=↑←↓→、Fn+1=Esc、Fn+Del=Delete、Fn+Space=Tab、Fn+Enter=Enter、Fn+それ以外の英字=Ctrl+英字(小文字)。
-  **Ctrl+D/Z/X/Cは矢印に取られて打てない**(SSHの^CはTermKeyBarで)。Aaが効いている間は矢印にShift(テキストエディタの範囲選択)。Fn+数字(1以外)は割り当てなし。
+- **Fnの組み合わせ(pico-os独自)**: Fn+D/Z/X/C=↑←↓→、Fn+1=Esc、Fn+Del=Delete、**Fn+Space=半角/全角、Fn+Enter=Tab**(2026-12-02に入れ替え。
+  以前はFn+Space=Tab・Fn+Enter=Enter)、Fn+それ以外の英字=Ctrl+英字(小文字)。表と意味はI2Cと共通(下の「組み合わせの共通化」)。
+  **Ctrl+D/Z/X/Cは矢印に取られて打てない**(SSHの^CはTermKeyBarで)。Aaが効いている間は矢印にShift(テキストエディタの範囲選択。半角/全角とTabには付けない)。
+  Fn+数字(1以外)は割り当てなし。**Fn+Sym+数字は本体のモード切り替え**なので打鍵にせず、そのSymは切り替え(1回押し)にも数えない。
 - **繰り返し**: I2Cモードの本体と同じ300ms後から50msごと。修飾キーは繰り返さない。線が抜けて離したフレームが来ないと押しっぱなしになるので、10秒で止める。
 - **配線**: CardKB2のTX(Groveの白=SCLの位置)を**GP7**(`CARDKB_UART_RX`)へ。黄(CardKB2のRX)はつながない。ハードのUART0/1のピンが空きと合わないので
   arduino-picoの`SerialPIO`(PIOのステートマシン1つ)で受け、端子は内部プルアップ。始められなければ(PIOの空き無し)警告を1回出して何もしない。
@@ -270,6 +272,25 @@ I2CモードではFn+D/Z/X/Cの矢印が出ないので、UARTモード(本体�
 - PC/ホストテストは`pc/compat/SerialPIO.h`(`PicoPcSerialPio::rx`に積んだバイトが届く。`begin_ok=false`で始められない場合)。
 - 検証: `cardkb_uart_test`(run.sh の input。フレーム・ゴミ/途中から/1バイトずつ・Aa/Sym/Fnの各組み合わせ・繰り返し・cfgの切り替え・始められない場合)、
   PCビルドの起動ログ、実機ファームのビルド。**実機・実物で確認済み(2026-10-22)**(115200bpsで届く・音楽の再生中もWi-Fi接続中も打てる)。
+
+### I2CとUARTの組み合わせの共通化(`src/hal/CardKB_Keymap`) (2026-12-02)
+
+UARTはキー番号と押した/離した、I2Cは本体が修飾キーを反映した1バイト、と届くものが違うので、以前はUARTだけがFnの組み合わせ
+(矢印・Ctrl+英字)を持ち、I2Cは文字と制御文字しか読まなかった。**キーの表と組み合わせの意味を`CardKbKeymap`の1か所にまとめ、両方のモードがそこを通る**ようにした。
+
+- 表はM5Unit-KEYBOARDの`unit_CardKB2UART.cpp`の4列(通常/Aa/Sym/**Fn**)。Fnの列は**本体がI2CモードでFnを押しながら打ったときに送る符号**
+  (Fn+2〜0=128〜136、Fn+英字=137〜160、Fn+Space=161、Fn+D/Z/X/C=181/180/182/183=初代CardKBのカーソルと同じ値、Fn+1=27)。
+- UART: `CardKbUart`が修飾キーの状態を持ち、`CardKbKeymap::KeyToEvent(キー番号, fn, sym, caps)`で打鍵にする。
+- I2C: `CardKbKeymap::DecodeI2c()`。ASCIIはそのまま文字、0x80以上は**Fnの列からキー番号へ引き戻して`KeyToEvent(fn=true)`を通す**。
+  なのでFn+Space=半角/全角・Fn+英字=Ctrl+英字・Fn+D/Z/X/C=矢印はI2CでもUARTと同じ意味になる(本体がその符号を送れば)。
+- 本体が送るものの違いで、どうしても揃わないもの: I2CのFn+Enter・Fn+Delは本体が普通のEnter(0x0A)・Backspace(0x08)と同じ符号で送るので
+  Tab・Deleteにならない。I2CのFnの列はShiftを伝えないので矢印にShiftが付かない。
+- **I2Cで本体がFnの列の符号を本当に送るかは実物では未確認**(M5のライブラリは「I2CではFn+D/Z/X/Cの矢印は出ない」とし、0x7Fより上を
+  ゴミとして捨てている)。送らない場合はI2CではFnの組み合わせが使えないままで、日本語の切り替えはキー盤のボタンで行う。
+  割り当ての無い0x80以上の符号は`CardKbFunctions`がログに1回出す(同じ値は続けて出さない)ので、実物で何が来るかはログで分かる。
+  実機では未確認(Todoist参照)。
+- 検証: `cardkb_test`(Fnの列の全部の符号でI2Cの1バイトとUARTのキー番号+Fnが同じ打鍵になる、文字の段もI2CとUARTで同じ、Fn+Space=半角/全角、Fn+Q=Ctrl+q)、
+  `cardkb_uart_test`(Fn+Space=半角/全角・Fn+Enter=Tab・Aaを押していても半角/全角にShiftを付けない・Fn+Sym+1は打鍵にせずSymも切り替えない)。
 
 ## USBドライブ(USBマスストレージ) (`src/services/UsbDrive_Functions` / `storage/Msc_Sector_Bridge.hpp` / `UsbDriveScene`) (2026-10-12)
 

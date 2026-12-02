@@ -139,6 +139,10 @@ msgid "結果を開けません"
 msgstr "Cannot open the result"
 
 #: src/apps/browser/MarkdownScene.cpp
+msgid "移動先(URL・パス):"
+msgstr "Go to (URL or path):"
+
+#: src/apps/browser/MarkdownScene.cpp
 msgid "リンクを解決できません"
 msgstr "Cannot resolve the link"
 

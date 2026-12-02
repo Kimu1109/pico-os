@@ -1,0 +1,1 @@
+{{- partial "picoos/page.html" . -}}

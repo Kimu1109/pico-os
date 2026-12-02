@@ -1,0 +1,12 @@
+{{- /*
+  params.picoos.discovery が true のとき、サイトの頭へ .well-known/pico-os(サーバ情報)を書き出す。
+  pico-os はホストの頭の /.well-known/pico-os を見るので、サイトがホストの頭にあるときだけ効く
+  (docs/spec/PROTOCOL.md「1. サーバ情報」)。静的なファイルでは検索・マニフェストを出せないので home と name だけ。
+*/ -}}
+{{- if site.Params.picoos.discovery -}}
+  {{- with site.Home.OutputFormats.Get "picoos" -}}
+    {{- $tsv := printf "version\t1\nname\t%s\nhome\t%s\n" (replaceRE `[\t\r\n]+` " " site.Title) .RelPermalink -}}
+    {{- $r := resources.FromString ".well-known/pico-os" $tsv -}}
+    {{- $r.Publish -}}
+  {{- end -}}
+{{- end -}}

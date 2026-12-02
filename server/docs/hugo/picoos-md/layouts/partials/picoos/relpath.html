@@ -1,0 +1,22 @@
+{{- /*
+  ディレクトリ from から、ディレクトリ to の中のファイル file への相対パスを返す。
+  from・to はサーバ絶対のパス(/lua-api/api/graphics 等)。
+  pico-os は文書の中の / 始まりのリンクをホストの頭から引くので、リンクは相対で書く(docs/spec/PROTOCOL.md)。
+*/ -}}
+{{- $a := slice -}}
+{{- with strings.Trim .from "/" }}{{ $a = split . "/" }}{{ end -}}
+{{- $b := slice -}}
+{{- with strings.Trim .to "/" }}{{ $b = split . "/" }}{{ end -}}
+{{- $same := 0 -}}
+{{- $done := false -}}
+{{- range $i, $s := $a -}}
+  {{- if and (not $done) (lt $i (len $b)) -}}
+    {{- if eq $s (index $b $i) }}{{ $same = add $same 1 }}{{ else }}{{ $done = true }}{{ end -}}
+  {{- else -}}
+    {{- $done = true -}}
+  {{- end -}}
+{{- end -}}
+{{- $out := "" -}}
+{{- range after $same $a }}{{ $out = print $out "../" }}{{ end -}}
+{{- range after $same $b }}{{ $out = print $out . "/" }}{{ end -}}
+{{- return print $out .file -}}

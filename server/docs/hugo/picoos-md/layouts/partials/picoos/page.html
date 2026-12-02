@@ -1,0 +1,69 @@
+{{- /*
+  1ページ分の .md を作る。1つ目はこのテンプレートの出力(<ページ>/index.md)として返し、
+  分けた2つ目からは <ページ>/index-2.md … として resources.FromString で書き出す。
+  各文書の頭に「# 題名 (何番目/全部)」、1つ目に説明、セクションとトップには中の文書の一覧、
+  末尾に前後・上の階層・トップへのリンクを付ける(クライアントは1行まるごとのリンクを押せるリンクにする)。
+*/ -}}
+{{- $page := . -}}
+{{- $p := site.Params.picoos -}}
+{{- $here := partial "picoos/dirs.html" . -}}
+{{- $parts := partial "picoos/split.html" (dict
+      "body" (partial "picoos/body.html" .)
+      "maxBytes" ($p.maxBytes | default 7000)
+      "maxBlocks" ($p.maxBlocks | default 110)) -}}
+{{- $n := len $parts -}}
+
+{{- /* 中の文書の一覧(セクションとトップ)。最後の文書に付ける */ -}}
+{{- $children := "" -}}
+{{- if and .IsNode .Pages -}}
+  {{- $items := slice -}}
+  {{- range .Pages.ByWeight -}}
+    {{- $child := . -}}
+    {{- with .OutputFormats.Get "picoos" -}}
+      {{- $href := partial "picoos/relpath.html" (dict "from" $here.dir "to" (path.Dir .RelPermalink) "file" "index.md") -}}
+      {{- $items = $items | append (print "- [" $child.LinkTitle "](" $href ")") -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with $items }}{{ $children = print "## " ($p.labelChildren | default "この中の文書") "\n\n" (delimit . "\n") }}{{ end -}}
+{{- end -}}
+
+{{- $first := "" -}}
+{{- range $i, $body := $parts -}}
+  {{- $no := add $i 1 -}}
+  {{- $title := $page.Title | default site.Title -}}
+  {{- if gt $n 1 }}{{ $title = printf "%s (%d/%d)" $title $no $n }}{{ end -}}
+  {{- $out := slice (print "# " $title) -}}
+  {{- if and (eq $no 1) $page.Description }}{{ $out = $out | append ($page.Description | plainify) }}{{ end -}}
+  {{- with $body }}{{ $out = $out | append . }}{{ end -}}
+  {{- if and (eq $no $n) $children }}{{ $out = $out | append $children }}{{ end -}}
+
+  {{- $nav := slice -}}
+  {{- if lt $no $n }}{{ $nav = $nav | append (printf "[%s (%d/%d)](index-%d.md)" ($p.labelNext | default "次へ") (add $no 1) $n (add $no 1)) }}{{ end -}}
+  {{- if gt $no 1 -}}
+    {{- $prev := "index.md" -}}
+    {{- if gt $no 2 }}{{ $prev = printf "index-%d.md" (sub $no 1) }}{{ end -}}
+    {{- $nav = $nav | append (printf "[%s (%d/%d)](%s)" ($p.labelPrev | default "前へ") (sub $no 1) $n $prev) -}}
+  {{- end -}}
+  {{- with $page.Parent -}}
+    {{- with .OutputFormats.Get "picoos" -}}
+      {{- $nav = $nav | append (printf "[%s: %s](%s)" ($p.labelUp | default "上へ") $page.Parent.LinkTitle (partial "picoos/relpath.html" (dict "from" $here.dir "to" (path.Dir .RelPermalink) "file" "index.md"))) -}}
+    {{- end -}}
+    {{- if ne $page.Parent site.Home -}}
+      {{- with site.Home.OutputFormats.Get "picoos" -}}
+        {{- $nav = $nav | append (printf "[%s](%s)" ($p.labelHome | default "トップ") (partial "picoos/relpath.html" (dict "from" $here.dir "to" (path.Dir .RelPermalink) "file" "index.md"))) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with $nav }}{{ $out = $out | append "---" | append (delimit . "\n\n") }}{{ end -}}
+
+  {{- $text := print (delimit $out "\n\n") "\n" -}}
+  {{- if eq $no 1 -}}
+    {{- $first = $text -}}
+  {{- else -}}
+    {{- $target := printf "index-%d.md" $no -}}
+    {{- with $here.rel }}{{ $target = printf "%s/%s" . $target }}{{ end -}}
+    {{- $r := resources.FromString $target $text -}}
+    {{- $r.Publish -}}
+  {{- end -}}
+{{- end -}}
+{{- return $first -}}

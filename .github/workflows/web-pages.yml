@@ -131,7 +131,7 @@ jobs:
           cmake --build pc/build -j"$(nproc)"
           sh script/release/web_shots.sh pc/build/picoos_pc _site/shots
 
-      # Lua APIリファレンス(lua-api-doc/ のHugoサイト)を /lua-api/ に置く。
+      # Lua APIリファレンス(lua-api-doc/ のHugoサイト)を /lua-api/ に置く。Markdown ブラウザ向けの .md(/lua-api/index.md …)も一緒に。
       # baseURL はサブパス配信用にここで上書きする(hugo.toml は "/" のまま、手元の確認用)。
       # PRでもビルドして、文書の壊れ(テンプレートの誤り等)をここで止める
       - name: Lua APIリファレンスをビルドする
@@ -143,6 +143,10 @@ jobs:
             --baseURL "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/lua-api/" \
             --minify
           test -f _site/lua-api/index.html
+          # Markdown ブラウザ向けの .md(テーマ部品 picoos-md が HTML の隣に作る。server/docs/hugo/README.md)。
+          # 参照する画像を揃え、本体の上限(8KB・128ブロック等)を調べる
+          test -f _site/lua-api/index.md
+          python3 server/docs/hugo/picoos_md.py --built _site/lua-api
 
       # Webからのファームの更新(docs/guide/FIRMWARE_UPDATE.md「Webから取る」)の版の一覧を /firmware/ に置く。
       # 元はGitHubのリリース(安定版 = プレリリースでないもの、ナイトリー = nightly-*)。リリースの添付は

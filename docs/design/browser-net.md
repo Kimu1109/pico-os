@@ -117,7 +117,7 @@ Hugoで書いたサイト(`lua-api-doc/`)を、HTMLと一緒にMarkdownブラウ
   PNG等の画像も「表示されない」と言い、`\|` も列の区切りに数えるので、本体では問題にならないそれらの指摘は既定で畳む
   (`--verbose` で全部)。`lua-api-doc` の表の `|envelope|` は `\|` にしていなかったのでHTMLでもセルが切れていた(直した)
 - 確かめたこと: `lua-api-doc` の全ページで、元のコードブロック180個が全部どれかの文書に入り、リンク442個の行き先が全部ある。
-  `--baseURL` のサブパス・`--minify` でも `.md` は同じ。参照実装で配って検索も引けた。本体のPCビルドでの表示は見ていない
+  `--baseURL` のサブパス・`--minify` でも `.md` は同じ。参照実装で配って検索も引けた。本体のPCビルドでの表示は見ていない。同じテーマ部品で作るブログ(kimu1109/pico-os-blog の GitHub Pages)は、実機で確認済み(2026-12-02。表示とリンクを辿るブラウジング)
 
 ## 検索 (`src/apps/browser/Doc_Search.hpp`)
 `GET <discoveryのsearch>?q=...&limit=10&offset=N` の応答(1行1件のTSV)を読む。`docs/spec/PROTOCOL.md`「3. 検索」参照。

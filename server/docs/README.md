@@ -29,7 +29,7 @@ curl http://127.0.0.1:8090/.well-known/pico-os     # home / search / manifest �
 curl -i http://127.0.0.1:8090/docs/                # home(/docs/doc.md)へ転送される
 ```
 
-`--check` で文書がクライアントの上限(8KB・128ブロック等)に収まっているかを調べられる。
+`--check` で文書がクライアントの上限(8KB・128ブロック等)に収まっているかを調べられる(本当に切れるものだけを指摘する。`docs/spec/PROTOCOL.md`「制限値の一覧」)。
 
 ## Apache の後ろに置いて外から使う
 

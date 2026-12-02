@@ -265,11 +265,407 @@ class DocIndex:
 
 # ---------------------------------------------------------------- 文書の検査
 
+# ---------------------------------------------------------------- 上限の検査(--check)
+#
+# クライアント(src/gui/widgets/apps/MarkdownView.cpp)の parseBlocks() を写して、
+# 文書がいくつのブロックになり、どこが本当に切れるかを数える。空行で区切っただけの概算だと
+# 箇条書き・表・コードブロックも1つの「段落」に数えてしまい、切れない長い段落まで警告していた。
+# クライアントの解釈を変えたらここも合わせること(docs/spec/PROTOCOL.md「制限値の一覧」)。
+
+# 1ブロックの器(FixedString<kMdBlockTextBytes>)に入る文字数。終端の分だけ1少ない
+LIMIT_BLOCK_TEXT = LIMIT_BLOCK_BYTES - 1
+LIMIT_LIST_LEVELS = 8  # kMaxListLevels(引用の深さの上限にも使う)
+
+# ImageCodec は先頭の数バイトで BMP/JPEG/PNG を見分け、どれでもなければ .pimg として読む。
+# 拡張子の無いURLでも中身がこれらなら表示できるので、「読めないと分かっている形式」だけを指摘する
+UNSUPPORTED_IMAGE_SUFFIXES = (".gif", ".webp", ".svg", ".avif", ".heic", ".tif", ".tiff", ".ico")
+
+
+class MdBlock:
+    """parseBlocks() が作る1ブロック。検査に要るものだけを持つ。"""
+    __slots__ = ("kind", "offset", "text_bytes", "cells", "table_cols", "url")
+
+    def __init__(self, kind, offset, text_bytes=0, cells=None, table_cols=0, url=None):
+        self.kind = kind               # heading/paragraph/code/list/quote/link/image/table/rule
+        self.offset = offset           # 文書の先頭からのバイト位置(行番号を出すため)
+        self.text_bytes = text_bytes   # Label に入れる表示用テキストの長さ(切れるかどうかの判定用)
+        self.cells = cells or []       # 表の行: 各セルの (位置, 長さ)。\\| を区切りにしない
+        self.table_cols = table_cols   # 表の行: 区切り行の列数(4へ丸める前)
+        self.url = url                 # 画像: 参照先
+
+
+def _inline_len(raw: bytes) -> int:
+    """applyInlineMarkdown() の結果の長さ。`x`→~x~ は同じ長さ、[t](u)→_t_ は短くなる。"""
+    n, i, out = len(raw), 0, 0
+    while i < n:
+        c = raw[i]
+        if c == 0x60:  # `
+            close, nl = raw.find(b"`", i + 1), raw.find(b"\n", i + 1)
+            if close != -1 and (nl == -1 or close < nl):
+                out += close - i + 1
+                i = close + 1
+                continue
+        elif c == 0x5B:  # [
+            cb, nl1 = raw.find(b"]", i + 1), raw.find(b"\n", i + 1)
+            if cb != -1 and (nl1 == -1 or cb < nl1) and cb + 1 < n and raw[cb + 1] == 0x28:
+                cp, nl2 = raw.find(b")", cb + 2), raw.find(b"\n", cb + 2)
+                if cp != -1 and (nl2 == -1 or cp < nl2):
+                    out += 2 + (cb - (i + 1))
+                    i = cp + 1
+                    continue
+        out += 1
+        i += 1
+    return out
+
+
+def _skip_front_matter(t: bytes) -> int:
+    """skipFrontMatter(): 先頭行が --- で、後に --- か ... の行があれば、その次の位置を返す。"""
+    nl = t.find(b"\n")
+    first_end = len(t) if nl == -1 else nl
+    if t[:first_end].strip(b" ") != b"---":
+        return 0
+    pos = len(t) if first_end == len(t) else first_end + 1
+    while pos <= len(t):
+        nl = t.find(b"\n", pos)
+        line_end = len(t) if nl == -1 else nl
+        if t[pos:line_end].strip(b" ") in (b"---", b"..."):
+            return len(t) if line_end == len(t) else line_end + 1
+        if nl == -1:
+            break
+        pos = nl + 1
+    return 0
+
+
+def _trim_row(t: bytes, s: int, e: int):
+    """テーブルの行の先頭/末尾の空白と | を外した範囲(tryParseTableDelimiterRow/splitTableRow 共通)。"""
+    while s < e and t[s] == 0x20:
+        s += 1
+    if s < e and t[s] == 0x7C:
+        s += 1
+    while e > s and t[e - 1] in (0x20, 0x0D):
+        e -= 1
+    if e > s and t[e - 1] == 0x7C:
+        e -= 1
+    return s, e
+
+
+def _delimiter_cols(t: bytes, s: int, e: int) -> int:
+    """tryParseTableDelimiterRow(): 区切り行なら列数(丸める前)、違えば0。"""
+    s, e = _trim_row(t, s, e)
+    if s >= e:
+        return 0
+    cols = 0
+    for cell in t[s:e].split(b"|"):
+        cell = cell.strip(b" ")
+        if cell.startswith(b":"):
+            cell = cell[1:]
+        if cell.endswith(b":"):
+            cell = cell[:-1]
+        if not cell or cell.strip(b"-"):
+            return 0
+        cols += 1
+    return cols
+
+
+def _split_row(t: bytes, s: int, e: int):
+    """splitTableRow(): セルの (位置, 長さ) の並び。直前が \\ の | は区切りにしない。"""
+    s, e = _trim_row(t, s, e)
+    if s > e:
+        s = e
+    cells, cell_start = [], s
+    for i in range(s, e + 1):
+        at_end = i == e
+        is_pipe = not at_end and t[i] == 0x7C
+        escaped = is_pipe and i > cell_start and t[i - 1] == 0x5C
+        if at_end or (is_pipe and not escaped):
+            cs, ce = cell_start, i
+            while cs < ce and t[cs] == 0x20:
+                cs += 1
+            while ce > cs and t[ce - 1] == 0x20:
+                ce -= 1
+            cells.append((cs, ce - cs))
+            cell_start = i + 1
+    return cells
+
+
+def _list_item(t: bytes, s: int, e: int):
+    """tryParseListItem(): リスト項目なら (表示の前置きの長さ, 中身の開始位置)、違えば None。"""
+    i = s
+    while i < e and t[i] == 0x20:
+        i += 1
+    if i >= e:
+        return None
+    c = t[i]
+    if c in b"-*+" and i + 1 < e and t[i + 1] == 0x20:
+        cs = i + 1
+        while cs < e and t[cs] == 0x20:
+            cs += 1
+        if cs + 3 <= e and t[cs] == 0x5B and t[cs + 1] in b" xX" and t[cs + 2] == 0x5D:
+            after = cs + 3
+            if after == e or t[after] == 0x20:
+                return 0, (after if after == e else after + 1)  # チェックボックスは前置き無し(アイコン)
+        return 2, cs  # "- "
+    j = i
+    while j < e and 0x30 <= t[j] <= 0x39:
+        j += 1
+    if j > i and j < e and t[j] == 0x2E and j + 1 < e and t[j + 1] == 0x20:
+        cs = j + 1
+        while cs < e and t[cs] == 0x20:
+            cs += 1
+        # 実際の番号は数え直した値だが、桁数はほぼ同じなので元の数字で見積もる
+        return len(str(int(t[i:j]))) + 2, cs  # "N. "
+    return None
+
+
+def _thematic_break(t: bytes, s: int, e: int) -> bool:
+    i, lead = s, 0
+    while i < e and t[i] == 0x20 and lead < 3:
+        i += 1
+        lead += 1
+    if i >= e or t[i] not in b"*-_":
+        return False
+    marker, count = t[i], 0
+    for c in t[i:e]:
+        if c == marker:
+            count += 1
+        elif c not in b" \t\r":
+            return False
+    return count >= 3
+
+
+def _blockquote(t: bytes, s: int, e: int):
+    """tryParseBlockquote(): 引用行なら中身の開始位置、違えば None。"""
+    i, lead = s, 0
+    while i < e and t[i] == 0x20 and lead < 3:
+        i += 1
+        lead += 1
+    if i >= e or t[i] != 0x3E:
+        return None
+    while i < e and t[i] == 0x3E:
+        i += 1
+        if i < e and t[i] == 0x20:
+            i += 1
+    return i
+
+
+def _whole_line_link(t: bytes, s: int, e: int):
+    """行全体が [text](url) なら text の長さ、違えば None。"""
+    if e - s < 4 or t[s] != 0x5B:
+        return None
+    cb = t.find(b"]", s)
+    if cb == -1 or cb >= e or cb + 1 >= e or t[cb + 1] != 0x28:
+        return None
+    cp = t.find(b")", cb)
+    if cp == -1 or cp >= e or cp != e - 1:
+        return None
+    return cb - (s + 1)
+
+
+def parse_blocks(t: bytes):
+    """MarkdownView::parseBlocks() の写し。クライアントは LIMIT_BLOCKS で止めるが、ここでは最後まで数える。"""
+    blocks = []
+    n = len(t)
+    pos = _skip_front_matter(t)
+    para = [-1]
+
+    def push_split(kind, start, end):
+        # pushSplitBlock(): LIMIT_BLOCK_TEXT を超える分を行の境目(無ければUTF-8の文字の境目)で分ける
+        while start < end:
+            chunk_end = nxt = end
+            if end - start > LIMIT_BLOCK_TEXT:
+                cut = -1
+                for i in range(start + LIMIT_BLOCK_TEXT, start, -1):
+                    if t[i] == 0x0A:
+                        cut = i
+                        break
+                if cut > start:
+                    chunk_end, nxt = cut, cut + 1
+                else:
+                    c = start + LIMIT_BLOCK_TEXT
+                    while c > start and (t[c] & 0xC0) == 0x80:
+                        c -= 1
+                    if c <= start:
+                        c = start + LIMIT_BLOCK_TEXT
+                    chunk_end = nxt = c
+            blocks.append(MdBlock(kind, start, chunk_end - start))
+            start = nxt
+
+    def flush(end_pos):
+        if para[0] >= 0 and end_pos > para[0]:
+            push_split("paragraph", para[0], end_pos)
+        para[0] = -1
+
+    def single(kind, off, raw, prefix, inline=True):
+        # 1行で完結する要素: 元の文字列を器へ写す時点と、記法を変換して前置きを付けた後の2か所で
+        # LIMIT_BLOCK_TEXT を超えた分が切れる。元が超えていればその長さを、でなければ変換後の長さを持つ
+        shown = prefix + (_inline_len(raw[:LIMIT_BLOCK_TEXT]) if inline else len(raw))
+        blocks.append(MdBlock(kind, off, max(len(raw), shown) if len(raw) > LIMIT_BLOCK_TEXT else shown))
+
+    while pos < n:
+        nl = t.find(b"\n", pos)
+        line_end = n if nl == -1 else nl
+        line_len = line_end - pos
+        next_pos = n if nl == -1 else nl + 1
+        prev = pos - 1 if pos > 0 else pos
+        blank = not t[pos:line_end].strip(b" \t\r")
+
+        if not blank and line_len >= 3 and t[pos:pos + 3] == b"```":
+            flush(prev)
+            content_start = next_pos
+            search, fence_start, fence_end = content_start, -1, -1
+            while search <= n:
+                inl = t.find(b"\n", search)
+                ile = n if inl == -1 else inl
+                if ile - search >= 3 and t[search:search + 3] == b"```":
+                    fence_start, fence_end = search, ile
+                    break
+                if inl == -1:
+                    break
+                search = inl + 1
+            if fence_start != -1:
+                content_end = fence_start - 1 if fence_start > content_start else content_start
+            else:
+                content_end = n
+            if content_end > content_start:
+                push_split("code", content_start, content_end)
+            else:
+                blocks.append(MdBlock("code", content_start))
+            pos = n if fence_end in (-1, n) else fence_end + 1
+            continue
+
+        table_cols, delim_end = 0, -1
+        pipe = t.find(b"|", pos)
+        if not blank and pipe != -1 and pipe < line_end and line_end < n:
+            dnl = t.find(b"\n", line_end + 1)
+            delim_end = n if dnl == -1 else dnl
+            table_cols = _delimiter_cols(t, line_end + 1, delim_end)
+
+        if blank:
+            flush(prev)
+        elif _thematic_break(t, pos, line_end):
+            flush(prev)
+            blocks.append(MdBlock("rule", pos))
+        elif line_len >= 2 and t[pos] == 0x23:  # #
+            flush(prev)
+            i, level = pos, 0
+            while i < line_end and t[i] == 0x23 and level < 3:
+                i += 1
+                level += 1
+            while i < line_end and t[i] == 0x20:
+                i += 1
+            single("heading", pos, t[i:line_end], 4)  # "**" + 見出し + "**"
+        elif line_len >= 2 and t[pos:pos + 2] == b"![":
+            flush(prev)
+            p_open, p_close = t.find(b"(", pos), t.find(b")", pos)
+            if p_open != -1 and p_close != -1 and p_open < line_end and p_close <= line_end:
+                url = t[p_open + 1:p_close].decode("utf-8", "replace")
+                blocks.append(MdBlock("image", pos, url=url))
+        elif table_cols:
+            flush(prev)
+            row_s, row_e = pos, line_end
+            while True:
+                blocks.append(MdBlock("table", row_s, cells=_split_row(t, row_s, row_e),
+                                      table_cols=table_cols))
+                if row_s == pos:
+                    row_s = n if delim_end == n else delim_end + 1  # 区切り行を読み飛ばす
+                else:
+                    row_s = n if row_e == n else row_e + 1
+                if row_s >= n:
+                    break
+                rnl = t.find(b"\n", row_s)
+                row_e = n if rnl == -1 else rnl
+                if not t[row_s:row_e].strip(b" \t\r") or b"|" not in t[row_s:row_e]:
+                    break  # 空行か | の無い行で表は終わる
+            pos = row_s
+            continue
+        else:
+            q = _blockquote(t, pos, line_end)
+            li = None if q is not None else _list_item(t, pos, line_end)
+            if q is not None:
+                flush(prev)
+                single("quote", pos, t[q:line_end], 0)
+            elif li is not None:
+                flush(prev)
+                single("list", pos, t[li[1]:line_end], li[0])
+            else:
+                link = _whole_line_link(t, pos, line_end)
+                if link is not None:
+                    flush(prev)
+                    single("link", pos, t[pos + 1:pos + 1 + link], 2, inline=False)  # "_" + 文字 + "_"
+                elif para[0] < 0:
+                    para[0] = pos
+        pos = next_pos
+    flush(n)
+    return blocks
+
+
+BLOCK_KIND_NAMES = {"heading": "見出し", "list": "リスト項目", "quote": "引用", "link": "リンク行"}
+
+
+def client_source(raw: bytes) -> bytes:
+    """クライアントが読む範囲。doc_text(FixedString<kMdMaxSourceBytes>)は終端の分だけ1少ない
+    LIMIT_DOC_BYTES - 1 バイトまでで、切るときはUTF-8の文字の途中で終わらないよう文字の頭まで戻す。"""
+    n = LIMIT_DOC_BYTES - 1
+    if len(raw) <= n:
+        return raw
+    while n > 0 and (raw[n] & 0xC0) == 0x80:
+        n -= 1
+    return raw[:n]
+
+
+def check_document(raw: bytes):
+    """1文書ぶんの指摘(文字列のリスト)とブロック数を返す。本当に切れる・表示されないものだけを指摘する。"""
+    notes = []
+    text = client_source(raw)
+    if raw[len(text):].strip():  # 末尾の改行や空白だけが落ちるのは困らない
+        notes.append("サイズ %dB > %dB (%d行目の途中から後が切り捨てられます)"
+                     % (len(raw), LIMIT_DOC_BYTES, text.count(b"\n") + 1))
+    blocks = parse_blocks(text)
+
+    def line_of(off):
+        return text.count(b"\n", 0, off) + 1
+
+    if len(blocks) > LIMIT_BLOCKS:
+        notes.append("ブロック数 %d > %d (%d行目から後が表示されません。長い段落・コードは%dBごとに1ブロック)"
+                     % (len(blocks), LIMIT_BLOCKS, line_of(blocks[LIMIT_BLOCKS].offset), LIMIT_BLOCK_TEXT))
+
+    long_items = []
+    for b in blocks:
+        if b.kind in BLOCK_KIND_NAMES and b.text_bytes > LIMIT_BLOCK_TEXT:
+            long_items.append("%d行目の%s %dB" % (line_of(b.offset), BLOCK_KIND_NAMES[b.kind], b.text_bytes))
+        elif b.kind == "table":
+            for off, length in b.cells[:min(b.table_cols, LIMIT_TABLE_COLS)]:  # 右の切り捨て分は見ない
+                shown = length - text.count(b"\\|", off, off + length)  # \\| は | に戻してから器へ入れる
+                if length > LIMIT_BLOCK_TEXT or shown > LIMIT_BLOCK_TEXT:
+                    long_items.append("%d行目の表のセル %dB" % (line_of(b.offset), length))
+    if long_items:
+        shown = ", ".join(long_items[:5]) + (" ほか%d件" % (len(long_items) - 5) if len(long_items) > 5 else "")
+        notes.append("1行で%dBを超える要素があります(途中で切れます): %s" % (LIMIT_BLOCK_TEXT, shown))
+
+    for b in blocks:
+        if b.kind == "table" and max(b.table_cols, len(b.cells)) > LIMIT_TABLE_COLS:
+            notes.append("%d行目に%d列のテーブルがあります > %d列 (%d列目から右が切り捨てられます)"
+                         % (line_of(b.offset), max(b.table_cols, len(b.cells)), LIMIT_TABLE_COLS,
+                            LIMIT_TABLE_COLS + 1))
+            break
+
+    for b in blocks:
+        if b.kind != "image":
+            continue
+        ref = b.url.strip().split("#", 1)[0].split("?", 1)[0]
+        if ref.lower().endswith(UNSUPPORTED_IMAGE_SUFFIXES):
+            notes.append("%d行目の画像 %s は表示できない形式です (使えるのは .pimg .png .jpg .bmp)"
+                         % (line_of(b.offset), b.url))
+            break
+    return notes, len(blocks)
+
+
 def check_documents(index, out=sys.stdout):
     """文書がクライアントの上限に収まっているかを調べる。--check 用。
 
     上限を超えても配信はできる(クライアントが切り捨てる)が、
     書いた人が気付けないと「後半が消えた」という形で表面化するため。
+    クライアントが分けて表示できるもの(長い段落・コードブロック)は指摘しない。
     """
     docs = index.all()
     if not docs:
@@ -279,42 +675,11 @@ def check_documents(index, out=sys.stdout):
     problems = 0
     for url_path in sorted(docs, key=lambda p: p.encode("utf-8")):
         doc = docs[url_path]
-        notes = []
-
-        if len(doc.raw) > LIMIT_DOC_BYTES:
-            notes.append("サイズ %dB > %dB (後半が切り捨てられます)"
-                         % (len(doc.raw), LIMIT_DOC_BYTES))
+        notes, nblocks = check_document(doc.raw)
 
         if len(url_path.encode("utf-8")) > LIMIT_PATH_BYTES:
             notes.append("パス長 %dB > %dB (クライアントが取得しません)"
                          % (len(url_path.encode("utf-8")), LIMIT_PATH_BYTES))
-
-        # ブロック数と1ブロックの長さ。空行区切りでの概算(クライアントの
-        # parseBlocks() とは厳密には一致しないが、上限に近いことは分かる)
-        chunks = [c for c in re.split(r"\n\s*\n", doc.body) if c.strip()]
-        if len(chunks) > LIMIT_BLOCKS:
-            notes.append("ブロック数 約%d > %d (以降が表示されません)"
-                         % (len(chunks), LIMIT_BLOCKS))
-        for chunk in chunks:
-            n = len(chunk.encode("utf-8"))
-            if n > LIMIT_BLOCK_BYTES:
-                notes.append("%dB の段落があります > %dB (途中で切れます)"
-                             % (n, LIMIT_BLOCK_BYTES))
-                break
-
-        for line in doc.body.split("\n"):
-            if line.strip().startswith("|"):
-                cols = len([c for c in line.strip().strip("|").split("|")])
-                if cols > LIMIT_TABLE_COLS:
-                    notes.append("%d列のテーブルがあります > %d列 (右が切り捨てられます)"
-                                 % (cols, LIMIT_TABLE_COLS))
-                    break
-
-        for match in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", doc.body):
-            ref = match.group(1)
-            if not ref.lower().endswith(".pimg"):
-                notes.append("画像 %s は .pimg ではありません (表示されません)" % ref)
-                break
 
         if notes:
             problems += 1
@@ -322,7 +687,7 @@ def check_documents(index, out=sys.stdout):
             for note in notes:
                 print("       - %s" % note, file=out)
         else:
-            print("[OK] %s  (%dB, %s)" % (url_path, len(doc.raw), doc.title), file=out)
+            print("[OK] %s  (%dB, %dブロック, %s)" % (url_path, len(doc.raw), nblocks, doc.title), file=out)
 
     print("", file=out)
     print("%d件中 %d件に指摘があります。" % (len(docs), problems), file=out)

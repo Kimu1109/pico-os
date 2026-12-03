@@ -18,8 +18,8 @@
 #include <cstring>
 
 namespace {
-    //browser-homeが無いときに開く、同梱のサンプル文書
-    constexpr const char* kFallbackHome = "/tmp/doc.md";
+    //browser-homeが無いときに開く、SDに同梱のスタートページ(リンク集と使い方。sdcard/start.md)
+    constexpr const char* kFallbackHome = "/start.md";
 
     //network.cfgからホーム(browser-home)を読む。無ければ空のまま
     void readHome(FixedString<PICO_STR_LL>& out){

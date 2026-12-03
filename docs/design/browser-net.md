@@ -202,7 +202,10 @@ UI側は`apps/browser/ui/SearchDialog`(状態1行 + `ScrollList` + 再検索/次
   HTML しか無いページ(公式サイトのトップ・ダウンロード・Playground・アプリストア・ブログ)は文字のまま出るが、PC等で開くURLの控えとして載せてある。
 - ヘッダのボタンは画面ではアイコンだけが見える(字は出ない)ので、使い方の説明はアイコンの形(←・→・家・回る矢印・虫めがね・×)で書いた。
 - 8KB・128ブロックに収まることを `reference_server.py --check` で、見た目と外へのリンクを辿れることを PC ビルドの `--drag`/`--tap`/`--shot` で確かめた。
-- リンクを足すときも `--check` を回すこと(1ファイル 8,191B まで。今は約3.3KB)。
+- リンクを足すときも `--check` を回すこと(1ファイル 8,191B まで。今は約3.4KB)。
+- **GitHub Pages にも同じものを出す**(`web-pages.yml` が `_site/start.md` へ写す。`https://kimu1109.github.io/pico-os/start.md`)。
+  SDに無い端末でも `browser-home` にこのURLを書けば使える。そのため**文書の中のリンクは絶対URLか相対パスにし、`/` で始めない**
+  (Pages ではホストのルートが `/pico-os/` の外になる)。末尾のサンプルは相対の `tmp/doc.md` で、Pages には `sdcard/tmp/` を `/tmp/` として一緒に置く。
 
 ## ソケット(pico.socket)・WebSocket・MQTT・UDP (2026-10-28)
 

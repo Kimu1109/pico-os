@@ -77,12 +77,13 @@
 ### ホームを変えるには
 
 家のボタンで開くページは、設定アプリか `/sys/network.cfg` の `browser-home` で変えられます。
-何も書かなければ、このページ (`/start.md`) が開きます。
+何も書かなければ、SDの `/start.md` (このページ) が開きます。
+同じページはネットにもあります: `https://kimu1109.github.io/pico-os/start.md`
 
 ---
 
 ## そのほか
 
-- [ブラウザの動作確認用の文書](/tmp/doc.md)
+- [ブラウザの動作確認用の文書](tmp/doc.md)
 
 pico-os スタートページ

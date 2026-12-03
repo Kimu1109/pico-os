@@ -8,6 +8,7 @@
 # /firmware/ は本体の「本体の更新」→[Webから]が読む版の一覧と更新ファイル、と書き込み用の .uf2(元はGitHubのリリース。
 # ナイトリー・安定版のワークフローがリリースを変えた後にこのワークフローを動かす)
 # /download/ はファームのダウンロードのページ(site/download.html。/firmware/downloads.json を読む)
+# /start.md はMarkdownブラウザのスタートページ(sdcard/start.md の写し。末尾のリンク先のサンプル sdcard/tmp/ も /tmp/ へ)
 #
 # **初回だけ、リポジトリの Settings > Pages で Source を「GitHub Actions」にすること。**
 # ワークフローからの自動有効化(configure-pages の enablement)は GITHUB_TOKEN の権限では
@@ -84,6 +85,10 @@ jobs:
           mkdir -p _site/playground _site/download
           cp site/landing.html _site/index.html
           cp site/download.html _site/download/index.html
+          # Markdownブラウザのスタートページ。SDに同梱のものと同じ文書を browser-home に書けるURLでも出す。
+          # 末尾のサンプルへの相対リンク(tmp/doc.md)がそのまま辿れるよう、サンプルも同じ並びで置く
+          cp sdcard/start.md _site/start.md
+          cp -r sdcard/tmp _site/tmp
           # js/wasm/data はリビジョン付きの名前で置く(shell.html の assetRev 参照)。同じ名前のままだと
           # ブラウザが古い index.js と新しい index.data を組み合わせ、SDのファイルの位置がずれて壊れて読める
           rev="${GITHUB_SHA::7}"

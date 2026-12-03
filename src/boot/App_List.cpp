@@ -55,7 +55,7 @@ void AppFunctions::Setup(){
     // ---- ここへ1行足すとランチャに並ぶ ----
     //名前は日本語の原文のまま登録する(launcher.cfg・pico.launch_app・通知の送り主の識別子)。
     //TR_NOOP() は訳の一覧(i18n/)へ載せる印で、ランチャ等が見せるときに I18nFunctions::Tr() で訳す
-    //引数を渡さないと network.cfg の browser-home を開く(無ければ同梱のサンプル)。
+    //引数を渡さないと network.cfg の browser-home を開く(無ければSDに同梱のスタートページ /start.md)。
     //特定の文書を固定で開くタイルにしたい場合は MakeSceneWithArg + パス/URL を渡す
 #if PICO_APP_BROWSER
     Register("Markdown",   IconID::Browser,  &MakeScene<MarkdownScene>);

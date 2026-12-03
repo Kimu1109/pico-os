@@ -212,7 +212,7 @@ class MarkdownScene : public Scene {
 
     public:
         // 開始する場所。nullptr/空なら network.cfg の browser-home、
-        // それも無ければ同梱のサンプル文書を開く
+        // それも無ければ同梱のスタートページ(/start.md)を開く
         explicit MarkdownScene(const char* location = nullptr);
 
         const char* getName() const override { return "Markdown"; }
